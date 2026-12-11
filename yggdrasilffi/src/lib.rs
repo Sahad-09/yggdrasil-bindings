@@ -17,7 +17,7 @@ use unleash_yggdrasil::impact_metrics::{
 };
 use unleash_yggdrasil::{
     state::EnrichedContext, Context, EngineState, EvalWarning, ExtendedVariantDef,
-    ToggleDefinition, UpdateMessage, CORE_VERSION, KNOWN_STRATEGIES,
+    ToggleDefinition, UpdateMessage, CORE_VERSION, KNOWN_STRATEGIES, SUPPORTED_SPEC_VERSION,
 };
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod compat_glibc;
@@ -26,6 +26,9 @@ pub mod flat;
 
 static CORE_VERSION_CSTRING: std::sync::LazyLock<CString> =
     std::sync::LazyLock::new(|| CString::new(CORE_VERSION).expect("CString::new failed"));
+
+static SPEC_VERSION_CSTRING: std::sync::LazyLock<CString> =
+    std::sync::LazyLock::new(|| CString::new(SUPPORTED_SPEC_VERSION).expect("CString::new failed"));
 
 #[derive(Serialize, Deserialize)]
 struct Response<T> {
@@ -215,7 +218,7 @@ pub unsafe extern "C" fn take_state(
 ) -> *const c_char {
     let result = guard_result::<(), _>(|| {
         let guard = get_engine(engine_ptr)?;
-        let mut engine = recover_lock(&guard);
+        let engine = recover_lock(&guard);
 
         let toggles: UpdateMessage = get_json(json_ptr)?;
 
@@ -337,6 +340,15 @@ pub unsafe extern "C" fn get_core_version() -> *const c_char {
     CORE_VERSION_CSTRING.as_ptr() as *const c_char
 }
 
+/// Returns the client specification version this library supports, in a semantic version format
+///
+/// # Safety
+/// This returns a constant string, you should not call free on the result of this
+#[no_mangle]
+pub unsafe extern "C" fn get_spec_version() -> *const c_char {
+    SPEC_VERSION_CSTRING.as_ptr() as *const c_char
+}
+
 /// Frees the memory allocated for a response message created by `check_enabled` or `check_variant`.
 ///
 /// # Safety
@@ -441,7 +453,7 @@ pub unsafe extern "C" fn count_variant(
 pub unsafe extern "C" fn get_metrics(engine_ptr: *mut c_void) -> *mut c_char {
     let result = guard_result::<MetricBucket, _>(|| {
         let guard = get_engine(engine_ptr)?;
-        let mut engine = recover_lock(&guard);
+        let engine = recover_lock(&guard);
 
         Ok(engine.get_metrics(Utc::now()))
     });
@@ -815,7 +827,7 @@ mod tests {
 
         unsafe {
             let engine_guard = get_engine(engine_ptr).expect("Expected a valid engine pointer");
-            let mut engine = engine_guard.lock().expect("Failed to lock engine mutex");
+            let engine = engine_guard.lock().expect("Failed to lock engine mutex");
             let warnings = engine.take_state(UpdateMessage::FullResponse(client_features));
             drop(engine);
 
@@ -940,7 +952,7 @@ mod tests {
 
         unsafe {
             let engine_guard = get_engine(engine_ptr).expect("Expected a valid engine pointer");
-            let mut engine = engine_guard.lock().expect("Failed to lock engine mutex");
+            let engine = engine_guard.lock().expect("Failed to lock engine mutex");
             let warnings = engine.take_state(UpdateMessage::FullResponse(client_features));
             drop(engine);
 
@@ -999,7 +1011,7 @@ mod tests {
 
         unsafe {
             let engine_guard = get_engine(engine_ptr).expect("Expected a valid engine pointer");
-            let mut engine = engine_guard.lock().expect("Failed to lock engine mutex");
+            let engine = engine_guard.lock().expect("Failed to lock engine mutex");
             engine.take_state(UpdateMessage::FullResponse(client_features));
             drop(engine);
 
@@ -1058,7 +1070,7 @@ mod tests {
 
         unsafe {
             let engine_guard = get_engine(engine_ptr).expect("Expected a valid engine pointer");
-            let mut engine = engine_guard.lock().expect("Failed to lock engine mutex");
+            let engine = engine_guard.lock().expect("Failed to lock engine mutex");
             engine.take_state(UpdateMessage::FullResponse(client_features));
             drop(engine);
 
